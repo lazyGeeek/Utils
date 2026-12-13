@@ -7,5 +7,5 @@ namespace Utils::Services
     public:
         virtual ~IService() = default;
     };
-}
+} // namespace Utils::Services
 

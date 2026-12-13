@@ -19,13 +19,10 @@ namespace Utils::Logs
     {
     public:
         Logger() = default;
-        ~Logger() override;
+        ~Logger() = default;
 
-        // Configure sinks
         void EnableConsole(bool console = true) noexcept;
 
-        // Configure file sink (opens in append mode). Returns false on
-        // failure.
         bool SetFile(std::filesystem::path path, bool append = true);
         void SetCallback(std::function<void(std::string_view)> callback);
         void SetMinLogLevel(ELogLevel minLevel) noexcept;
@@ -66,10 +63,10 @@ namespace Utils::Logs
         }
 
     private:
-        static std::string nowIso8601();
         void writeRecord(ELogLevel level, std::string&& message);
 
-        std::mutex m_mutex;
+        // Recursive, so that the callback can use the logger.
+        std::recursive_mutex m_mutex;
         std::ofstream m_fileStream;
         std::filesystem::path m_filePath;
         bool m_console = true;

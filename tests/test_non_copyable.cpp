@@ -10,7 +10,7 @@ namespace
     public:
         int value = 0;
     };
-}
+} // namespace
 
 TEST(NonCopyableTest, CopyAndMoveOperationsAreDeleted)
 {

@@ -1,4 +1,5 @@
 CompileFlags:
+  CompilationDatabase: build/debug
   Add:
     - -std=c++23
     - -Wall
@@ -9,4 +10,3 @@ Diagnostics:
   ClangTidy:
     Add: [modernize-*, performance-*, bugprone-*]
     Remove: [modernize-use-trailing-return-type]
-    

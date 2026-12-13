@@ -14,4 +14,4 @@ namespace Utils::Eventing::Testing
         using EventDispatcher<ArgTypes...>::GetListenerCount;
         using EventDispatcher<ArgTypes...>::Invoke;
     };
-}
+} // namespace Utils::Eventing::Testing

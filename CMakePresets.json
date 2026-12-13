@@ -1,76 +1,73 @@
 {
     "version": 6,
-    "cmakeMinimumRequired": {
-        "major": 3,
-        "minor": 25,
-        "patch": 0
-    },
+    "cmakeMinimumRequired": { "major": 3, "minor": 25, "patch": 0 },
     "configurePresets": [
         {
             "name": "base",
             "hidden": true,
             "generator": "Ninja",
+            "binaryDir": "${sourceDir}/build/${presetName}",
             "cacheVariables": {
                 "CMAKE_C_COMPILER": "clang",
-                "CMAKE_CXX_COMPILER": "clang++",
-                "CMAKE_EXPORT_COMPILE_COMMANDS": "ON"
+                "CMAKE_CXX_COMPILER": "clang++"
             }
         },
         {
             "name": "debug",
-            "displayName": "Debug Configure",
+            "displayName": "Debug",
             "inherits": "base",
-            "binaryDir": "${sourceDir}/build/debug",
-            "cacheVariables": {
-                "CMAKE_BUILD_TYPE": "Debug"
-            }
+            "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug" }
         },
         {
             "name": "release",
-            "displayName": "Release Configure",
+            "displayName": "Release",
             "inherits": "base",
-            "binaryDir": "${sourceDir}/build/release",
-            "cacheVariables": {
-                "CMAKE_BUILD_TYPE": "Release"
-            }
+            "cacheVariables": { "CMAKE_BUILD_TYPE": "Release" }
         },
         {
             "name": "tests",
-            "displayName": "Tests Configure",
-            "inherits": "base",
-            "binaryDir": "${sourceDir}/build/tests",
-            "cacheVariables": {
-                "CMAKE_BUILD_TYPE": "Debug",
-                "BUILD_TESTING": "ON"
-            }
+            "displayName": "Debug + unit tests",
+            "inherits": "debug",
+            "cacheVariables": { "BUILD_TESTING": "ON" }
+        },
+        {
+            "name": "asan",
+            "displayName": "Debug + unit tests + ASan/UBSan",
+            "inherits": "tests",
+            "cacheVariables": { "ENABLE_ASAN": "ON" }
+        },
+        {
+            "name": "tsan",
+            "displayName": "Debug + unit tests + TSan",
+            "inherits": "tests",
+            "cacheVariables": { "ENABLE_TSAN": "ON" }
+        },
+        {
+            "name": "coverage",
+            "displayName": "Debug + unit tests + coverage",
+            "inherits": "tests",
+            "cacheVariables": { "ENABLE_COVERAGE": "ON" }
         }
     ],
     "buildPresets": [
-        {
-            "name": "debug",
-            "displayName": "Debug Build",
-            "configurePreset": "debug"
-        },
-        {
-            "name": "release",
-            "displayName": "Release Build",
-            "configurePreset": "release"
-        },
-        {
-            "name": "tests",
-            "displayName": "Tests Build",
-            "configurePreset": "tests",
-            "targets": ["utils_tests"]
-        }
+        { "name": "debug", "configurePreset": "debug" },
+        { "name": "release", "configurePreset": "release" },
+        { "name": "tests", "configurePreset": "tests" },
+        { "name": "asan", "configurePreset": "asan" },
+        { "name": "tsan", "configurePreset": "tsan" },
+        { "name": "coverage", "configurePreset": "coverage" }
     ],
     "testPresets": [
         {
-            "name": "tests",
-            "displayName": "Run Tests",
-            "configurePreset": "tests",
-            "output": {
-                "outputOnFailure": true
-            }
-        }
+            "name": "test-base",
+            "hidden": true,
+            "output": { "outputOnFailure": true },
+            "execution": { "noTestsAction": "error" }
+        },
+        { "name": "tests", "inherits": "test-base", "configurePreset": "tests" },
+        { "name": "asan", "inherits": "test-base", "configurePreset": "asan" },
+        { "name": "tsan", "inherits": "test-base", "configurePreset": "tsan" },
+        { "name": "coverage", "inherits": "test-base", "configurePreset": "coverage" }
     ]
 }
+

@@ -348,12 +348,15 @@ MigrationBackup/
 .ionide/
 
 # Custom ignore rules
+.vscode/*
+!.vscode/settings.json
+!.vscode/tasks.json
+!include/**
+!src/**
+!tests/**
 !thirdparty/**
 thirdparty/bins/
 thirdparty/include/
 thirdparty/libs/
 thirdparty/temp/
-!src/**
 build/
-bin/
-!include/**

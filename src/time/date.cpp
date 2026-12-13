@@ -1,6 +1,9 @@
 #include "utils/time/date.hpp"
 #include "utils/time/utils.hpp"
 
+#include <iomanip>
+#include <sstream>
+
 namespace Utils::Time
 {
     Time GetNow()
@@ -8,7 +11,6 @@ namespace Utils::Time
         Time time {};
         const auto timeSinceEpoch = SystemClock::now().time_since_epoch();
 
-        // Convert to milliseconds since epoch
         auto msSinceEpoch = DurationCast<Millisecs>(timeSinceEpoch);
 
         time.Milliseconds = (msSinceEpoch % Millisecs(1000)).count();
@@ -17,10 +19,8 @@ namespace Utils::Time
         time.Nanoseconds =
             (DurationCast<Nanosecs>(timeSinceEpoch) % Nanosecs(1000)).count();
 
-        // Truncate to seconds for the main time part
         auto secondsSinceEpoch = DurationCast<Seconds>(msSinceEpoch);
 
-        // Format the date and time as UTC
         std::time_t timestamp = secondsSinceEpoch.count();
         std::tm buf {};
 #ifdef _WIN32

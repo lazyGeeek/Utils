@@ -3,6 +3,8 @@
 #include "utils/services/service_interface.hpp"
 #include "utils/time/utils.hpp"
 
+#include <mutex>
+
 namespace Utils::Time
 {
     class GlobalClock : public NonCopyable, public Services::IService
@@ -18,6 +20,7 @@ namespace Utils::Time
         double GetDurationMillisec();
 
     private:
+        std::mutex m_mutex;
         SteadyClock::time_point m_start;
         SteadyClock::time_point m_lastDeltaPoint;
 

@@ -1,5 +1,7 @@
 #include <gtest/gtest.h>
 
+#include <utility>
+
 #include "utils/logs/log_level.hpp"
 
 TEST(LogLevelTest, LogNameReturnsExpectedLabels)
@@ -21,8 +23,10 @@ TEST(LogLevelTest, LogColorReturnsAnsiEscapeCodes)
 
 TEST(LogLevelTest, EnumValuesAreDistinct)
 {
-    EXPECT_NE(static_cast<std::uint8_t>(Utils::Logs::ELogLevel::Info),
-              static_cast<std::uint8_t>(Utils::Logs::ELogLevel::Debug));
-    EXPECT_NE(static_cast<std::uint8_t>(Utils::Logs::ELogLevel::Warning),
-              static_cast<std::uint8_t>(Utils::Logs::ELogLevel::Error));
+    EXPECT_NE(std::to_underlying(Utils::Logs::ELogLevel::Info),
+              std::to_underlying(Utils::Logs::ELogLevel::Debug));
+    EXPECT_NE(std::to_underlying(Utils::Logs::ELogLevel::Warning),
+              std::to_underlying(Utils::Logs::ELogLevel::Error));
+    EXPECT_NE(std::to_underlying(Utils::Logs::ELogLevel::Info),
+              std::to_underlying(Utils::Logs::ELogLevel::Error));
 }

@@ -17,10 +17,10 @@ namespace Utils::Services
     TEST_F(GlobalClockServiceTest,
            CanBeRegisteredAndRetrievedThroughServiceLocator)
     {
-        auto& provided = ServiceLocator::Provide<Time::GlobalClock>();
-        auto& fetched = ServiceLocator::Get<Time::GlobalClock>();
+        auto provided = ServiceLocator::Provide<Time::GlobalClock>();
+        auto fetched = ServiceLocator::Get<Time::GlobalClock>();
 
-        EXPECT_EQ(&provided, &fetched);
+        EXPECT_EQ(provided, fetched);
     }
 
     TEST(GlobalClockTest, IsNonCopyable)
@@ -30,5 +30,5 @@ namespace Utils::Services
         static_assert(!std::is_move_constructible_v<Time::GlobalClock>);
         static_assert(!std::is_move_assignable_v<Time::GlobalClock>);
     }
-} // namespace Utils::ServiceLocator
+} // namespace Utils::Services
 

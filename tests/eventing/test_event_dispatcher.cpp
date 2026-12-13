@@ -2,6 +2,7 @@
 
 #include <string>
 #include <thread>
+#include <utility>
 #include <vector>
 
 #include "event_dispatcher_access.hpp"
@@ -51,6 +52,34 @@ TEST(EventDispatcherTest, InvokeCallsAllRegisteredListeners)
     dispatcher.Invoke(5);
 
     EXPECT_EQ(total, 15);
+}
+
+TEST(EventDispatcherTest, EveryListenerReceivesTheOriginalArguments)
+{
+    EventDispatcherAccess<std::string> dispatcher;
+
+    std::vector<std::string> received;
+    for (int i = 0; i < 3; ++i) {
+        dispatcher.AddListener(
+            [&](std::string text) { received.push_back(std::move(text)); });
+    }
+
+    const std::string text = "a string too long for the small buffer";
+    dispatcher.Invoke(text);
+
+    EXPECT_EQ(received, std::vector<std::string>(3, text));
+}
+
+TEST(EventDispatcherTest, ReferenceArgumentsCanBeModified)
+{
+    EventDispatcherAccess<int&> dispatcher;
+    dispatcher.AddListener([](int& value) { ++value; });
+    dispatcher.AddListener([](int& value) { ++value; });
+
+    int value = 0;
+    dispatcher.Invoke(value);
+
+    EXPECT_EQ(value, 2);
 }
 
 TEST(EventDispatcherTest, RemoveListenerRemovesOnlyRequestedListener)
@@ -105,7 +134,7 @@ TEST(EventDispatcherTest, InvokeIsSafeWithConcurrentAddAndRemove)
 
         threads.emplace_back([&] {
             for (int j = 1; j <= 50; ++j) {
-                ListenerID id = static_cast<ListenerID>(j);
+                auto id = static_cast<ListenerID>(j);
                 if (id != mainID)
                     dispatcher.RemoveListener(id);
             }

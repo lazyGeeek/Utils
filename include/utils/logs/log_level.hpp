@@ -1,7 +1,7 @@
 #pragma once
 
 #include <cstdint>
-#include <string>
+#include <string_view>
 
 namespace Utils::Logs
 {
@@ -13,7 +13,7 @@ namespace Utils::Logs
         Error
     };
 
-    inline std::string LogName(ELogLevel level) noexcept
+    inline std::string_view LogName(ELogLevel level) noexcept
     {
         switch (level) {
         case ELogLevel::Debug:
@@ -34,7 +34,7 @@ namespace Utils::Logs
     // RED     "\x1b[31m";
     // YELLOW  "\x1b[33m";
     // CYAN    "\x1b[36m";
-    inline std::string LogColor(ELogLevel level) noexcept
+    inline std::string_view LogColor(ELogLevel level) noexcept
     {
         switch (level) {
         case ELogLevel::Debug:

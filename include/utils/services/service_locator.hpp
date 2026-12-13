@@ -1,9 +1,10 @@
 #pragma once
 
+#include <functional>
 #include <memory>
-#include <stdexcept>
+#include <type_traits>
 #include <typeindex>
-#include <unordered_map>
+#include <utility>
 
 #include "service_interface.hpp"
 
@@ -16,38 +17,31 @@ namespace Utils::Services
     {
     public:
         template <Service S, class... Args>
-        static S& Provide(Args&&... args)
+        static std::shared_ptr<S> Provide(Args&&... args)
         {
-            const std::type_index key { typeid(S) };
-
-            auto [it, inserted] = m_services.try_emplace(
-                key, std::make_shared<S>(std::forward<Args>(args)...));
-
-            return static_cast<S&>(*it->second);
+            return std::static_pointer_cast<S>(provide(typeid(S), [&] {
+                return std::make_shared<S>(std::forward<Args>(args)...);
+            }));
         }
 
         template <Service S>
-        static S& Get()
+        [[nodiscard]] static std::shared_ptr<S> Get()
         {
-            const std::type_index key { typeid(S) };
-
-            auto it = m_services.find(key);
-            if (it == m_services.end())
-                throw std::runtime_error("Service does not exist");
-
-            return static_cast<S&>(*it->second);
+            return std::static_pointer_cast<S>(get(typeid(S)));
         }
 
         template <Service S>
         static void UnregisterService()
         {
-            m_services.erase(typeid(S));
+            unregister(typeid(S));
         }
 
     private:
-        static inline std::unordered_map<std::type_index,
-                                         std::shared_ptr<IService>>
-            m_services;
+        using ServicePtr = std::shared_ptr<IService>;
+
+        static ServicePtr provide(std::type_index key,
+                                  const std::function<ServicePtr()>& create);
+        static ServicePtr get(std::type_index key);
+        static void unregister(std::type_index key);
     };
 } // namespace Utils::Services
-
