@@ -103,5 +103,12 @@ namespace Utils::Time
                                               std::chrono::nanoseconds>(d)),
                                      std::chrono::nanoseconds>);
     }
+
+    TEST(DurationCast, KeepsNanosecondsOfLargeIntegerDurations)
+    {
+        // About the current time since epoch, which a double can't hold exactly.
+        const std::chrono::nanoseconds d { 1'765'000'000'123'456'789LL };
+        EXPECT_EQ(DurationCast<std::chrono::nanoseconds>(d), d);
+    }
 } // namespace Utils::Time
 

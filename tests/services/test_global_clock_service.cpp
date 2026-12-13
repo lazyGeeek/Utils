@@ -17,10 +17,10 @@ namespace Utils::Services
     TEST_F(GlobalClockServiceTest,
            CanBeRegisteredAndRetrievedThroughServiceLocator)
     {
-        auto& provided = ServiceLocator::Provide<Time::GlobalClock>();
-        auto& fetched = ServiceLocator::Get<Time::GlobalClock>();
+        auto provided = ServiceLocator::Provide<Time::GlobalClock>();
+        auto fetched = ServiceLocator::Get<Time::GlobalClock>();
 
-        EXPECT_EQ(&provided, &fetched);
+        EXPECT_EQ(provided, fetched);
     }
 
     TEST(GlobalClockTest, IsNonCopyable)

@@ -3,10 +3,12 @@ CompileFlags:
     - -std=c++23
     - -Wall
     - -Wextra
+    - "-I./include"
+  CompilationDatabase: build/debug
   Compiler: clang++
 
 Diagnostics:
   ClangTidy:
     Add: [modernize-*, performance-*, bugprone-*]
     Remove: [modernize-use-trailing-return-type]
-    
+

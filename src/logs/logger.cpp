@@ -5,26 +5,17 @@
 
 namespace Utils::Logs
 {
-    Logger::~Logger()
-    {
-        std::lock_guard<std::mutex> lock(m_mutex);
-
-        if (m_fileStream.is_open())
-            m_fileStream.close();
-    }
-
     void Logger::EnableConsole(bool console) noexcept
     {
-        std::lock_guard<std::mutex> lock(m_mutex);
+        std::scoped_lock<std::recursive_mutex> lock(m_mutex);
         m_console = console;
     }
 
     bool Logger::SetFile(std::filesystem::path path, bool append)
     {
-        std::lock_guard<std::mutex> lock(m_mutex);
-        std::ofstream tmp;
-        tmp.open(path,
-                 std::ios::out | (append ? std::ios::app : std::ios::trunc));
+        std::scoped_lock<std::recursive_mutex> lock(m_mutex);
+        // std::ofstream adds std::ios::out itself.
+        std::ofstream tmp(path, append ? std::ios::app : std::ios::trunc);
         if (!tmp)
             return false;
 
@@ -36,7 +27,7 @@ namespace Utils::Logs
 
     void Logger::SetCallback(std::function<void(std::string_view)> callback)
     {
-        std::lock_guard<std::mutex> lock(m_mutex);
+        std::scoped_lock<std::recursive_mutex> lock(m_mutex);
         m_callback = std::move(callback);
     }
 
@@ -47,7 +38,7 @@ namespace Utils::Logs
 
     void Logger::writeRecord(ELogLevel level, std::string&& message)
     {
-        std::lock_guard<std::mutex> lock(m_mutex);
+        std::scoped_lock<std::recursive_mutex> lock(m_mutex);
 
         const auto timestamp = Time::GetDateAndTime();
         const auto lvl = LogName(level);
@@ -56,8 +47,9 @@ namespace Utils::Logs
         auto line = std::format("[{}] [{}] {}", timestamp, lvl, message);
 
         // Acquire sink mutex and then write to sinks.
-        if (m_callback)
-            m_callback(line);
+        // Call a copy, because the callback may replace itself.
+        if (const auto callback = m_callback)
+            callback(line);
 
         if (m_console) {
             auto consoleLine =

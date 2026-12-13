@@ -2,6 +2,12 @@
 
 namespace Utils::Time
 {
+    namespace
+    {
+        // Keeps the fraction: frames are often only a few milliseconds long.
+        using FractionalMillisecs = std::chrono::duration<double, std::milli>;
+    } // namespace
+
     GlobalClock::GlobalClock()
         : m_start { SteadyClock::now() },
           m_lastDeltaPoint { SteadyClock::now() }
@@ -9,11 +15,15 @@ namespace Utils::Time
 
     void GlobalClock::Start()
     {
+        const std::scoped_lock<std::mutex> lock(m_mutex);
         m_start = SteadyClock::now();
+        m_lastDeltaPoint = m_start;
+        m_delta = Duration { 0.0 };
     }
 
     void GlobalClock::UpdateDelta()
     {
+        const std::scoped_lock<std::mutex> lock(m_mutex);
         SteadyClock::time_point now = SteadyClock::now();
         m_delta = now - m_lastDeltaPoint;
         m_lastDeltaPoint = now;
@@ -21,12 +31,14 @@ namespace Utils::Time
 
     double GlobalClock::GetDeltaMillisec()
     {
-        return DurationCast<Millisecs>(m_delta).count();
+        const std::scoped_lock<std::mutex> lock(m_mutex);
+        return FractionalMillisecs(m_delta).count();
     }
 
     double GlobalClock::GetDurationMillisec()
     {
-        return DurationCast<Millisecs>(SteadyClock::now() - m_start).count();
+        const std::scoped_lock<std::mutex> lock(m_mutex);
+        return FractionalMillisecs(SteadyClock::now() - m_start).count();
     }
 } // namespace Utils::Time
 

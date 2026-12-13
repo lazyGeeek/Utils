@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include <cstdint>
 #include <set>
 
 #include "utils/random.hpp"
@@ -52,6 +53,15 @@ namespace Utils
             values.insert(GetRandom(0.0f, 1.0f));
 
         EXPECT_GT(values.size(), 1U);
+    }
+
+    TEST(RandomTest, SupportsEightBitIntegers)
+    {
+        for (int i = 0; i < 100; ++i) {
+            const auto value = GetRandom<std::int8_t>(-5, 5);
+            EXPECT_GE(value, -5);
+            EXPECT_LE(value, 5);
+        }
     }
 } // namespace Utils
 

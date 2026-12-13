@@ -9,6 +9,8 @@ on:
 jobs:
   build-and-test:
     strategy:
+      # Let each system finish, so that one failure doesn't hide another.
+      fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest] # macos-latest
 
@@ -21,7 +23,7 @@ jobs:
       if: runner.os == 'Linux'
       run: |
         sudo apt-get update
-        sudo apt-get install -y cmake clang
+        sudo apt-get install -y cmake ninja-build clang clang-tidy
 
     # - name: Install dependencies (macOS)
     #   if: runner.os == 'macOS'
@@ -31,14 +33,20 @@ jobs:
     - name: Install dependencies (Windows)
       if: runner.os == 'Windows'
       run: |
-        choco install cmake llvm --installargs 'ADD_CMAKE_TO_PATH=System'
+        choco install cmake ninja -y --installargs 'ADD_CMAKE_TO_PATH=System'
+        # The runner already has LLVM, but an older one than its Visual Studio
+        # headers need. "choco install" would keep it, so upgrade instead.
+        choco upgrade llvm -y
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        & "C:\Program Files\LLVM\bin\clang++.exe" --version
       shell: powershell
 
     - name: Configure CMake with Clang
       run: cmake --preset tests
 
     - name: Build
-      run: cmake --build --preset tests
+      # -k 0 reports the errors of all files, not only the first one.
+      run: cmake --build --preset tests -- -k 0
 
     - name: Run tests
       run: ctest --preset tests

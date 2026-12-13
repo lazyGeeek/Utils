@@ -6,12 +6,21 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <map>
 #include <mutex>
 #include <regex>
+#include <set>
 #include <sstream>
 #include <string>
 #include <string_view>
 #include <thread>
+#include <vector>
+
+#ifdef _WIN32
+    #include <io.h>
+#else
+    #include <unistd.h>
+#endif
 
 namespace Utils::Logs
 {
@@ -28,7 +37,7 @@ namespace Utils::Logs
     static std::string BuildStrictLinePattern(ELogLevel lvl,
                                               std::string_view message)
     {
-        const std::string lvlName = LogName(lvl);
+        const std::string lvlName { LogName(lvl) };
 
         // Timestamp produced by nowIso8601(): YYYY-MM-DD HH:MM:SS.uuu
         const std::string timestampPattern =
@@ -38,7 +47,8 @@ namespace Utils::Logs
                std::string(message);
     }
 
-    static void CheckRegex(std::string input, std::string pattern)
+    static void CheckRegex(const std::string& input,
+                           const std::string& pattern)
     {
         EXPECT_TRUE(std::regex_match(
             input, std::regex(pattern, std::regex::ECMAScript)))
@@ -68,6 +78,25 @@ namespace Utils::Logs
         logger.SetMinLogLevel(ELogLevel::Info);
         logger.Debug("Debug Message {}", 2);
         ASSERT_FALSE(captured.empty());
+    }
+
+    TEST(LoggerCallbackTest, CallbackCanUseTheLogger)
+    {
+        Logger logger;
+        logger.EnableConsole(false);
+
+        int calls = 0;
+        logger.SetCallback([&](std::string_view) {
+            if (++calls == 1)
+                logger.Info("Nested");
+            else
+                logger.SetCallback(nullptr);
+        });
+
+        logger.Info("Outer");
+        logger.Info("Not received");
+
+        EXPECT_EQ(calls, 2);
     }
 
     TEST(LoggerExactFormatTest, CallbackLineMatchesStrictFormat)
@@ -134,7 +163,7 @@ namespace Utils::Logs
             _dup2(_fileno(f), _fileno(stdout));
 #else
             f = fopen(tmp.string().c_str(), "wb");
-            ASSERT_NE(f, nullptr);
+            ASSERT_TRUE(f != nullptr);
 
             auto old = dup(fileno(stdout));
             dup2(fileno(f), fileno(stdout));
@@ -211,7 +240,7 @@ namespace Utils::Logs
             ASSERT_TRUE(logger.SetFile(filePath));
 
             auto callback = [&received, &vecMutex](std::string_view s) {
-                std::lock_guard<std::mutex> lock(vecMutex);
+                std::scoped_lock<std::mutex> lock(vecMutex);
                 received.emplace_back(std::string(s) + "\n");
             };
 
@@ -224,11 +253,11 @@ namespace Utils::Logs
 
             // Each thread will produce messages: "T{id}-M{j}"
             for (int t = 0; t < numThreads; ++t) {
-                threads.emplace_back(std::thread([&logger, t, msgsPerThread] {
+                threads.emplace_back([&logger, t] {
                     for (int m = 0; m < msgsPerThread; ++m) {
                         logger.Info("T{}-M{}", t, m);
                     }
-                }));
+                });
             }
 
             for (auto& th : threads)
@@ -251,7 +280,7 @@ namespace Utils::Logs
             // Build multisets (maps count->occurrences) for strict comparison
             std::map<std::string, int> callbackCounts;
             {
-                std::lock_guard<std::mutex> lock(vecMutex);
+                std::scoped_lock<std::mutex> lock(vecMutex);
                 for (const auto& line : received) {
                     callbackCounts[line]++;
                 }
@@ -259,7 +288,7 @@ namespace Utils::Logs
 
             std::map<std::string, int> fileCounts;
             {
-                std::lock_guard<std::mutex> lock(vecMutex);
+                std::scoped_lock<std::mutex> lock(vecMutex);
                 for (const auto& line : fileLines) {
                     fileCounts[line]++;
                 }

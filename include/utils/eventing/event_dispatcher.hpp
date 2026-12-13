@@ -4,6 +4,7 @@
 #include <functional>
 #include <mutex>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 namespace Utils::Eventing
@@ -14,13 +15,15 @@ namespace Utils::Eventing
     class EventDispatcher
     {
     public:
-        using Callback = std::function<void(ArgTypes&&...)>;
+        // Every listener gets the same arguments, so they are passed as const.
+        // Reference types such as T& are passed unchanged.
+        using Callback = std::function<void(const ArgTypes&...)>;
 
         virtual ~EventDispatcher() = default;
 
         virtual ListenerID AddListener(Callback callback)
         {
-            std::lock_guard<std::mutex> lk(m_mutex);
+            std::scoped_lock<std::mutex> lk(m_mutex);
             ListenerID listenerID = m_availableListenerID++;
             m_callbacks[listenerID] = std::move(callback);
             return listenerID;
@@ -28,28 +31,28 @@ namespace Utils::Eventing
 
         virtual bool RemoveListener(ListenerID listenerID)
         {
-            std::lock_guard<std::mutex> lk(m_mutex);
+            std::scoped_lock<std::mutex> lk(m_mutex);
             return m_callbacks.erase(listenerID) != 0;
         }
 
     protected:
         virtual void RemoveAllListeners()
         {
-            std::lock_guard<std::mutex> lk(m_mutex);
+            std::scoped_lock<std::mutex> lk(m_mutex);
             m_callbacks.clear();
         }
 
         virtual uint64_t GetListenerCount()
         {
-            std::lock_guard<std::mutex> lk(m_mutex);
+            std::scoped_lock<std::mutex> lk(m_mutex);
             return m_callbacks.size();
         }
 
-        virtual void Invoke(ArgTypes&&... args)
+        virtual void Invoke(const ArgTypes&... args)
         {
             std::vector<Callback> callbacks;
             {
-                std::lock_guard<std::mutex> lk(m_mutex);
+                std::scoped_lock<std::mutex> lk(m_mutex);
                 callbacks.reserve(m_callbacks.size());
 
                 for (auto& cb : m_callbacks)
@@ -57,7 +60,7 @@ namespace Utils::Eventing
             }
 
             for (auto& fc : callbacks)
-                fc(std::forward<ArgTypes>(args)...);
+                fc(args...);
         }
 
     private:

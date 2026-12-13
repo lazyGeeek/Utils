@@ -1,6 +1,6 @@
 # Utils
 
-A modern C++23 shared library of cross-cutting utilities for game engines and graphics applications. Utils provides event dispatching, dependency injection, timing, path helpers, and small foundational types — designed to be linked into any engine module that needs them.
+A modern C++23 shared library of cross-cutting utilities for game engines and graphics applications. Utils provides event dispatching, dependency injection, logging, timing, path helpers, and small foundational types — designed to be linked into any engine module that needs them.
 
 ---
 
@@ -15,6 +15,7 @@ A modern C++23 shared library of cross-cutting utilities for game engines and gr
 - [Usage](#usage)
   - [Event Dispatching](#event-dispatching)
   - [Service Locator](#service-locator)
+  - [Logging](#logging)
   - [Timing](#timing)
   - [Path Parsing](#path-parsing)
   - [Random Numbers](#random-numbers)
@@ -35,6 +36,7 @@ flowchart TB
     subgraph UtilsLibrary["Utils Library"]
         ED["Eventing::EventDispatcher"]
         SL["Services::ServiceLocator"]
+        LG["Logs::Logger"]
         GC["Time::GlobalClock"]
         TM["Time::Timer / Date"]
         PP["Path Parser"]
@@ -43,6 +45,7 @@ flowchart TB
 
     App --> ED
     App --> SL
+    App --> LG
     App --> GC
     App --> TM
     App --> PP
@@ -57,6 +60,7 @@ flowchart TB
 | `Utils`           | Core helpers (`NonCopyable`, `GetRandom`, path parsing) |
 | `Utils::Eventing` | Thread-safe, typed event dispatching         |
 | `Utils::Services` | Service locator and `IService` interface     |
+| `Utils::Logs`     | Thread-safe logger and log levels            |
 | `Utils::Time`     | Clocks, timers, and date/time formatting     |
 
 ---
@@ -65,9 +69,14 @@ flowchart TB
 
 | Tool                | Version                                  |
 | ------------------- | ---------------------------------------- |
-| **CMake**           | ≥ 3.25                                   |
+| **CMake**           | ≥ 3.27                                   |
 | **C++ Compiler**    | Clang 21.1.0 (tested) with C++23 support |
 | **Build Generator** | Ninja                                    |
+| **clang-tidy**      | Required for Debug builds                |
+
+On Windows, the Visual Studio headers set a minimum Clang version. For example, MSVC 14.52 needs Clang 22 or newer.
+
+The `asan`, `tsan` and `coverage` presets also need the matching Clang runtimes.
 
 ---
 
@@ -75,13 +84,18 @@ flowchart TB
 
 ### 1. Configure the Project
 
-Utils uses [CMake Presets](https://cmake.org/cmake/help/latest/manual/cmake-presets.7.html) for reproducible builds. Three configure presets are available:
+Utils uses [CMake Presets](https://cmake.org/cmake/help/latest/manual/cmake-presets.7.html) for reproducible builds. These configure presets are available:
 
-| Preset    | Build Type | Purpose                                     |
-| --------- | ---------- | ------------------------------------------- |
-| `debug`   | Debug      | Development builds with symbols             |
-| `release` | Release    | Optimized production builds                 |
-| `tests`   | Debug      | Enables `BUILD_TESTING` and the test target |
+| Preset     | Build Type | Purpose                                     |
+| ---------- | ---------- | ------------------------------------------- |
+| `debug`    | Debug      | Development builds with symbols             |
+| `release`  | Release    | Optimized production builds, no clang-tidy  |
+| `tests`    | Debug      | Unit tests                                  |
+| `asan`     | Debug      | Unit tests with ASan and UBSan              |
+| `tsan`     | Debug      | Unit tests with TSan, to find data races    |
+| `coverage` | Debug      | Unit tests with coverage data               |
+
+Compiler warnings are errors in every preset, and Debug builds also run clang-tidy.
 
 ```sh
 cmake --preset debug
@@ -115,7 +129,9 @@ cmake --build --preset tests
 ctest --preset tests
 ```
 
-The test executable (`utils_tests`) and its runtime dependencies are placed in `bin/<arch>/<os>/Tests/`.
+Replace `tests` with `asan`, `tsan` or `coverage` to run the same tests instrumented.
+
+The test executable (`utils_tests`) and the library are placed in `bin/<arch>/<os>/Debug-<preset>/`, for example `Debug-tests`.
 
 ---
 
@@ -151,6 +167,8 @@ events.RemoveListener(id);
 
 Listeners are identified by `ListenerID` and invoked outside the internal lock, so callbacks can safely register or remove other listeners.
 
+Every listener receives the same arguments as `const`, so one listener cannot change them for the others. To let listeners modify an argument, use a reference type such as `EventDispatcher<int&>`.
+
 ### Service Locator
 
 Register and retrieve services that implement `IService`:
@@ -163,13 +181,49 @@ Register and retrieve services that implement `IService`:
 Utils::Services::ServiceLocator::Provide<Utils::Time::GlobalClock>();
 
 // Retrieve elsewhere in the engine
-auto& clock = Utils::Services::ServiceLocator::Get<Utils::Time::GlobalClock>();
-clock.Start();
-clock.UpdateDelta();
-double dt = clock.GetDeltaMillisec();
+auto clock = Utils::Services::ServiceLocator::Get<Utils::Time::GlobalClock>();
+clock->Start();
+clock->UpdateDelta();
+double dt = clock->GetDeltaMillisec();
 ```
 
 `Provide` returns the existing instance if the service is already registered. `UnregisterService` removes it by type.
+
+`Provide` and `Get` return a `std::shared_ptr`, so a service stays alive while something still uses it, even after it is unregistered.
+
+All three can be called from several threads at once. This protects the locator only: a service used by several threads needs its own locking, as `GlobalClock` has.
+
+Services that need each other in their constructors cannot be created. `Provide` throws `std::logic_error` in that case, also when different threads create them.
+
+### Logging
+
+`Logger` writes formatted messages to the console, a file and a callback. The console is on by default, the other two are optional:
+
+```cpp
+#include "utils/logs/logger.hpp"
+
+Utils::Logs::Logger logger;
+
+// Appends to the file; pass false as the second argument to overwrite it.
+if (!logger.SetFile("engine.log"))
+    logger.Warning("Could not open the log file");
+
+logger.SetCallback([](std::string_view line) {
+    // For example, show the line in an in-game console
+});
+
+logger.Info("Loaded {} textures in {:.1f} ms", 42, 3.14);
+logger.Error("Missing shader: {}", "water.frag");
+// [2026-06-30 14:32:05.231] [ERROR] Missing shader: water.frag
+
+logger.EnableConsole(false);
+logger.SetMinLogLevel(Utils::Logs::ELogLevel::Warning); // Warning and Error only
+```
+
+- Messages use [`std::format`](https://en.cppreference.com/w/cpp/utility/format/spec) syntax. Format strings are checked at runtime, and an invalid one throws `std::format_error`.
+- Timestamps are in UTC. Console lines are colored by level.
+- The levels, from lowest to highest, are `Info`, `Debug`, `Warning` and `Error`. `Info` is below `Debug`, so setting the minimum to `Debug` hides `Info` messages.
+- A logger can be used from several threads at once. The callback may log too, but must not do so every time, because each message calls it again.
 
 ### Timing
 
@@ -200,7 +254,7 @@ timer.Start();
 int64_t elapsedMs = timer.GetMilliseconds();
 ```
 
-**Date and time** — wall-clock formatting:
+**Date and time** — wall-clock formatting, in UTC:
 
 ```cpp
 #include "utils/time/date.hpp"
@@ -217,7 +271,7 @@ std::string stamp = Utils::Time::GetDateAndTime();  // e.g. 2026-06-30 14:32:05.
 #include "utils/path_parser.hpp"
 
 std::string name = Utils::GetFileName(std::filesystem::path("assets/textures/albedo.png"));
-// Returns "albedo.png"
+// Returns "albedo" (without the last extension)
 ```
 
 ### Random Numbers
@@ -237,14 +291,18 @@ float value = Utils::GetRandom(0.0f, 1.0f);
 Utils/
 ├── include/utils/           # Public API headers
 │   ├── eventing/            # EventDispatcher
+│   ├── logs/                # Logger and log levels
 │   ├── services/            # ServiceLocator and IService
 │   └── time/                # GlobalClock, Timer, Date, chrono aliases
 ├── src/                     # Library implementation
+│   ├── logs/                # Logger
+│   ├── services/            # ServiceLocator storage
 │   ├── path_parser.cpp
 │   └── time/                # GlobalClock, Timer, Date
 ├── tests/                   # Google Test suite
+├── cmake/                   # Tool checks, output paths, warnings and sanitizers
 ├── CMakeLists.txt           # Root build definition
-└── CMakePresets.json        # Debug, Release, and Tests presets
+└── CMakePresets.json        # Build, test, sanitizer and coverage presets
 ```
 
 ---
@@ -271,4 +329,4 @@ Utils/
 | --------------------------------------------------- | ------- | ----------------------------------------------- |
 | [Google Test](https://github.com/google/googletest) | 1.17.0  | Unit testing (fetched via CMake `FetchContent`) |
 
-Google Test is downloaded automatically when `BUILD_TESTING` is enabled. The library itself has no runtime third-party dependencies.
+Google Test is downloaded automatically when `BUILD_TESTING` is enabled and it is not already installed. The library itself has no runtime third-party dependencies.

@@ -19,7 +19,7 @@ namespace Utils::Logs
     {
     public:
         Logger() = default;
-        ~Logger() override;
+        ~Logger() override = default;
 
         // Configure sinks
         void EnableConsole(bool console = true) noexcept;
@@ -66,10 +66,10 @@ namespace Utils::Logs
         }
 
     private:
-        static std::string nowIso8601();
         void writeRecord(ELogLevel level, std::string&& message);
 
-        std::mutex m_mutex;
+        // Recursive, so that the callback can use the logger.
+        std::recursive_mutex m_mutex;
         std::ofstream m_fileStream;
         std::filesystem::path m_filePath;
         bool m_console = true;
