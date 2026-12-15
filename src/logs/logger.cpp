@@ -46,7 +46,6 @@ namespace Utils::Logs
 
         auto line = std::format("[{}] [{}] {}", timestamp, lvl, message);
 
-        // Acquire sink mutex and then write to sinks.
         // Call a copy, because the callback may replace itself.
         if (const auto callback = m_callback)
             callback(line);

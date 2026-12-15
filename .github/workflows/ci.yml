@@ -6,13 +6,30 @@ on:
   pull_request:
     branches: [ main, develop ]
 
+# A newer push to the same branch makes the older run useless.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build-and-test:
+    name: ${{ matrix.os }} / ${{ matrix.preset }}
+
     strategy:
-      # Let each system finish, so that one failure doesn't hide another.
+      # Let each build finish, so that one failure doesn't hide another.
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest] # macos-latest
+        include:
+          - { os: ubuntu-latest,  preset: tests }
+          - { os: windows-latest, preset: tests }
+          # Sanitizers and coverage only on Linux: TSan doesn't exist on
+          # Windows, and Clang's ASan and UBSan support there is incomplete.
+          - { os: ubuntu-latest,  preset: asan }
+          - { os: ubuntu-latest,  preset: tsan }
+          - { os: ubuntu-latest,  preset: coverage }
+          # Optimized code gets other warnings, and has no tests to run.
+          - { os: ubuntu-latest,  preset: release }
+          - { os: windows-latest, preset: release }
 
     runs-on: ${{ matrix.os }}
 
@@ -23,12 +40,10 @@ jobs:
       if: runner.os == 'Linux'
       run: |
         sudo apt-get update
-        sudo apt-get install -y cmake ninja-build clang clang-tidy
-
-    # - name: Install dependencies (macOS)
-    #   if: runner.os == 'macOS'
-    #   run: |
-    #     brew install cmake clang
+        # libclang-rt-dev has the sanitizer and coverage runtimes, llvm has
+        # llvm-cov and gcovr makes the coverage report.
+        sudo apt-get install -y cmake ninja-build clang clang-tidy \
+          libclang-rt-dev llvm gcovr
 
     - name: Install dependencies (Windows)
       if: runner.os == 'Windows'
@@ -41,13 +56,35 @@ jobs:
         & "C:\Program Files\LLVM\bin\clang++.exe" --version
       shell: powershell
 
-    - name: Configure CMake with Clang
-      run: cmake --preset tests
+    - name: Allow sanitizers to map memory
+      # Newer kernels randomize addresses so much that sanitizers can fail to
+      # start with "unexpected memory mapping".
+      if: matrix.preset == 'asan' || matrix.preset == 'tsan'
+      run: sudo sysctl vm.mmap_rnd_bits=28
+
+    - name: Configure
+      run: cmake --preset ${{ matrix.preset }}
 
     - name: Build
       # -k 0 reports the errors of all files, not only the first one.
-      run: cmake --build --preset tests -- -k 0
+      run: cmake --build --preset ${{ matrix.preset }} -- -k 0
 
     - name: Run tests
-      run: ctest --preset tests
-      continue-on-error: false
+      if: matrix.preset != 'release'
+      run: ctest --preset ${{ matrix.preset }}
+
+    - name: Coverage report
+      if: matrix.preset == 'coverage'
+      run: |
+        mkdir -p coverage
+        gcovr --root . --gcov-executable "llvm-cov gcov" \
+          --filter 'src/' --filter 'include/' \
+          --print-summary --html-details coverage/index.html \
+          build/coverage | tee -a "$GITHUB_STEP_SUMMARY"
+
+    - name: Upload coverage report
+      if: matrix.preset == 'coverage'
+      uses: actions/upload-artifact@v4
+      with:
+        name: coverage-report
+        path: coverage/

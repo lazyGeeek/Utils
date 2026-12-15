@@ -7,8 +7,6 @@
 
 namespace Utils::Time
 {
-    // All functions can be called from several threads at once. Call UpdateDelta
-    // from one place per frame, because every call starts a new delta.
     class GlobalClock : public NonCopyable, public Services::IService
     {
     public:

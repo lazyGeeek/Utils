@@ -27,4 +27,6 @@ TEST(LogLevelTest, EnumValuesAreDistinct)
               std::to_underlying(Utils::Logs::ELogLevel::Debug));
     EXPECT_NE(std::to_underlying(Utils::Logs::ELogLevel::Warning),
               std::to_underlying(Utils::Logs::ELogLevel::Error));
+    EXPECT_NE(std::to_underlying(Utils::Logs::ELogLevel::Info),
+              std::to_underlying(Utils::Logs::ELogLevel::Error));
 }

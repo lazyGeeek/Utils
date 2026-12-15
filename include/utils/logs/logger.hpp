@@ -19,13 +19,10 @@ namespace Utils::Logs
     {
     public:
         Logger() = default;
-        ~Logger() override = default;
+        ~Logger() = default;
 
-        // Configure sinks
         void EnableConsole(bool console = true) noexcept;
 
-        // Configure file sink (opens in append mode). Returns false on
-        // failure.
         bool SetFile(std::filesystem::path path, bool append = true);
         void SetCallback(std::function<void(std::string_view)> callback);
         void SetMinLogLevel(ELogLevel minLevel) noexcept;

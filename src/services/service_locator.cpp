@@ -16,9 +16,7 @@ namespace Utils::Services
             std::condition_variable ConstructionFinished;
             std::unordered_map<std::type_index, std::shared_ptr<IService>>
                 Services;
-            // Services being constructed, and the threads that construct them.
             std::unordered_map<std::type_index, std::thread::id> Constructing;
-            // Threads waiting for a service that another thread constructs.
             std::unordered_map<std::thread::id, std::type_index> Waiting;
         };
 
@@ -28,9 +26,6 @@ namespace Utils::Services
             return storage;
         }
 
-        // Checks if waiting for the service would never end, because the thread
-        // constructing it waits, directly or through other threads, for a
-        // service that this thread is constructing. Needs the storage lock.
         bool WouldDeadlock(const Storage& storage, std::type_index key)
         {
             while (true) {
@@ -86,6 +81,9 @@ namespace Utils::Services
                 lock.lock();
             storage.Constructing.erase(key);
             storage.ConstructionFinished.notify_all();
+
+            lock.unlock();
+            service.reset();
             throw;
         }
 

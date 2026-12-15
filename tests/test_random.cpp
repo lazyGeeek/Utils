@@ -63,5 +63,35 @@ namespace Utils
             EXPECT_LE(value, 5);
         }
     }
+
+    TEST(RandomTest, GetSupportsCharacterTypesAndBool)
+    {
+        for (int i = 0; i < 50; ++i) {
+            const auto c16 = GetRandom<char16_t>(u'a', u'z');
+            EXPECT_GE(c16, u'a');
+            EXPECT_LE(c16, u'z');
+
+            const auto wide = GetRandom<wchar_t>(L'a', L'z');
+            EXPECT_GE(wide, L'a');
+            EXPECT_LE(wide, L'z');
+
+            const auto narrow = GetRandom<char>('a', 'z');
+            EXPECT_GE(narrow, 'a');
+            EXPECT_LE(narrow, 'z');
+
+            EXPECT_TRUE(GetRandom<bool>(true, true));
+        }
+    }
+
+    TEST(RandomTest, GetKeepsTheFullRangeOf64BitTypes)
+    {
+        constexpr auto Min = INT64_MIN;
+        constexpr auto Max = INT64_MIN + 1;
+        for (int i = 0; i < 20; ++i) {
+            const auto value = GetRandom<int64_t>(Min, Max);
+            EXPECT_GE(value, Min);
+            EXPECT_LE(value, Max);
+        }
+    }
 } // namespace Utils
 

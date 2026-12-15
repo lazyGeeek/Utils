@@ -17,6 +17,8 @@ A modern C++23 shared library of cross-cutting utilities for game engines and gr
   - [Service Locator](#service-locator)
   - [Logging](#logging)
   - [Timing](#timing)
+  - [Threading](#threading)
+  - [Benchmark](#benchmark)
   - [Path Parsing](#path-parsing)
   - [Random Numbers](#random-numbers)
 - [Project Structure](#project-structure)
@@ -62,6 +64,8 @@ flowchart TB
 | `Utils::Services` | Service locator and `IService` interface     |
 | `Utils::Logs`     | Thread-safe logger and log levels            |
 | `Utils::Time`     | Clocks, timers, and date/time formatting     |
+| `Utils::Threading` | Lock-free ring buffer, thread ids, names and CPU time |
+| `Utils::Benchmark` | Measures scopes, mutexes, flows and frames across threads, and writes reports ([design](docs/benchmark/architecture.md)) |
 
 ---
 
@@ -265,6 +269,70 @@ std::string time = Utils::Time::GetTime();           // e.g. "14:32:05"
 std::string stamp = Utils::Time::GetDateAndTime();  // e.g. 2026-06-30 14:32:05.231
 ```
 
+**TickClock** — reads the CPU counter, for very short durations:
+
+```cpp
+#include "utils/time/tick_clock.hpp"
+
+const auto begin = Utils::Time::ClockSample::Take();
+const uint64_t start = Utils::Time::TickClock::Now();
+// ... work ...
+const uint64_t ticks = Utils::Time::TickClock::Now() - start;
+const auto end = Utils::Time::ClockSample::Take();
+
+// Take the two samples at least some milliseconds apart.
+double ns = Utils::Time::TickConverter(begin, end).ToNanoseconds(ticks);
+```
+
+### Threading
+
+`SpscRingBuffer` is a queue without locks between exactly two threads: one that pushes and one that consumes. `TryPush` never waits and returns `false` if the buffer is full:
+
+```cpp
+#include "utils/threading/spsc_ring_buffer.hpp"
+
+Utils::Threading::SpscRingBuffer<int> buffer(1024);
+
+// Thread 1
+if (!buffer.TryPush(42))
+    HandleFullBuffer();
+
+// Thread 2
+buffer.Consume([](std::span<const int> items) {
+    for (int item : items)
+        Use(item);
+});
+```
+
+`GetCurrentThreadId` (`thread_id.hpp`) returns the id that debuggers and other tools show for a thread. `SetCurrentThreadName` and `GetCurrentThreadName` (`thread_name.hpp`) set and read its name. Linux allows 15 bytes, so longer names are shortened there. `GetCurrentThreadCpuTime` and `GetCurrentThreadSwitches` (`thread_usage.hpp`) return how long the thread ran on a CPU, and on Linux how often it gave up the CPU.
+
+### Benchmark
+
+Measures code in programs that link Utils. It is off until `Start`, and then costs about 17 ns for each measured scope; while off, under 1 ns.
+
+```cpp
+#include "utils/benchmark/benchmark_manager.hpp"
+
+using namespace Utils::Benchmark;
+
+auto& manager = BenchmarkManager::Get();
+auto& update = manager.CreateScope("Update");
+auto& queueLock = manager.CreateMutex("Queue");
+
+if (!manager.Start({ .OutputDirectory = "results" }))
+    return;
+
+{
+    const auto measurement = update.Measure(); // until the end of the block
+    auto lock = queueLock.Lock(m_mutex);       // records waits and holds
+    ...
+}
+
+const auto stopped = manager.Stop(); // results/summary.txt, stats.csv, trace.json
+```
+
+`summary.txt` lists the slowest scopes by self time, the call tree, which thread held a mutex while another waited, and warnings about the measurement. `trace.json` opens as a timeline in [Perfetto](https://ui.perfetto.dev). `CreateCpuScope`, `CreateFlow`, `CreateCounter`, `MarkFrame` and `Runner` (micro-benchmarks) are described in the [architecture](docs/benchmark/architecture.md#2-public-api).
+
 ### Path Parsing
 
 ```cpp
@@ -290,15 +358,20 @@ float value = Utils::GetRandom(0.0f, 1.0f);
 ```
 Utils/
 ├── include/utils/           # Public API headers
+│   ├── benchmark/           # BenchmarkManager, modules, analysis, reports, Runner
 │   ├── eventing/            # EventDispatcher
 │   ├── logs/                # Logger and log levels
 │   ├── services/            # ServiceLocator and IService
-│   └── time/                # GlobalClock, Timer, Date, chrono aliases
+│   ├── threading/           # SpscRingBuffer, thread ids, names and CPU time
+│   └── time/                # GlobalClock, TickClock, Timer, Date, chrono aliases
 ├── src/                     # Library implementation
+│   ├── benchmark/           # Recorders, collector, capture file, analysis, reports
 │   ├── logs/                # Logger
 │   ├── services/            # ServiceLocator storage
 │   ├── path_parser.cpp
-│   └── time/                # GlobalClock, Timer, Date
+│   ├── threading/           # Thread ids, names and CPU time
+│   └── time/                # GlobalClock, TickClock, Timer, Date
+├── docs/benchmark/          # Benchmark design documents
 ├── tests/                   # Google Test suite
 ├── cmake/                   # Tool checks, output paths, warnings and sanitizers
 ├── CMakeLists.txt           # Root build definition
